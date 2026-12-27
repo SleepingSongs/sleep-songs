@@ -67,6 +67,9 @@ li.on{border-color:var(--moon);background:rgba(255,217,138,.15)}
 .voice span{color:var(--mute);font-size:.85rem}
 .link{color:var(--mute);font-weight:600;padding:8px 4px}
 #hear{min-height:1.5em;color:var(--moon)}
+summary{cursor:pointer;color:var(--mute);font-weight:600;text-align:right}
+details[open] summary{margin-bottom:12px}
+details .voice{margin-top:12px}
 </style>
 
 <div class="sky" aria-hidden="true"></div>
@@ -75,6 +78,8 @@ li.on{border-color:var(--moon);background:rgba(255,217,138,.15)}
     <div class="moon" aria-hidden="true"></div>
     <div><h1>Sleep song player</h1><p lang="hi">नींद के गाने</p></div>
   </header>
+  <details>
+  <summary>Settings and voice</summary>
   <label class="every">Ask if I'm asleep every
     <select id="every">
       <option value="120">2 min</option>
@@ -87,11 +92,12 @@ li.on{border-color:var(--moon);background:rgba(255,217,138,.15)}
     <button class="link" id="voff" hidden>Off</button>
     <button class="pill" id="vbtn">Turn on</button>
   </section>
+  </details>
   <p id="note" role="status"></p>
   <div class="tabs" role="tablist">
+    <button role="tab" data-tab="sounds">Cozy</button>
     <button role="tab" data-tab="en">English</button>
     <button role="tab" data-tab="hi" lang="hi">हिन्दी</button>
-    <button role="tab" data-tab="sounds">Sounds</button>
   </div>
   <div class="tools" id="tools"><span id="tally"></span><button class="pill" id="add">+ Add songs</button></div>
   <p id="msg" role="status"></p>
@@ -177,7 +183,35 @@ function waves(){
   }
   return wav(a);
 }
-const sounds=[{name:"Brahms' lullaby",make:lullaby},{name:'Soft chords',make:chords},{name:'Rain',make:rain},{name:'Ocean waves',make:waves}];
+/* original chill loops; note tails wrap to the start so the loop has no gap */
+function tune(chords,o){
+  const bar=o.bar, a=new Float32Array(Math.round(R*bar*chords.length)), hz=n=>220*2**(n/12);
+  const note=(at,n,len,vol,decay)=>{
+    const from=Math.round(at*R), f=hz(n);
+    for(let i=0;i<len*R;i++){
+      const t=i/R, e=Math.min(1,t*o.attack)*Math.exp(-decay*t)*Math.min(1,(len-t)*8);
+      a[(from+i)%a.length]+=vol*e*(Math.sin(2*Math.PI*f*t)+.2*Math.sin(4*Math.PI*f*t));
+    }
+  };
+  chords.forEach((c,k)=>{
+    c.forEach(n=>note(k*bar,n,bar+.6,o.pad,.35));
+    note(k*bar,c[0]-12,bar,o.pad*1.6,.6);
+    o.steps.forEach((s,j)=>note(k*bar+j*bar/o.steps.length,c[s%c.length]+o.up,1.8,o.pluck,2.2));
+  });
+  let y=0;
+  for(let i=0;i<a.length;i++){
+    if(o.beat){ const t=(i/R)%(bar/4); // soft kick and a little vinyl crackle
+      a[i]+=.16*Math.sin(2*Math.PI*55*t)*Math.exp(-14*t)*Math.min(1,t*200);
+      if(Math.random()<.0008)y=Math.random()*.12;
+      y*=.9; a[i]+=y*(Math.random()*2-1);
+    }
+  }
+  return wav(a);
+}
+const evening=()=>tune([[3,7,10,14],[0,3,7,10],[-4,0,3,7],[-2,2,5,8]],{bar:4,pad:.04,pluck:.07,up:12,attack:40,steps:[0,1,2,3,2,1]});
+const lofi=()=>tune([[5,8,12,15],[-2,2,5,8],[3,7,10,14],[0,4,7,10]],{bar:3.2,pad:.05,pluck:.06,up:12,attack:60,steps:[2,0,3,1],beat:true});
+const musicbox=()=>tune([[3,7,10],[-2,2,5],[0,3,7],[-4,0,3]],{bar:4,pad:.015,pluck:.09,up:24,attack:300,steps:[0,1,2,1,0,2,1,2]});
+const sounds=[{name:'Cozy evening',make:evening},{name:'Lo-fi night',make:lofi},{name:'Music box',make:musicbox},{name:"Brahms' lullaby",make:lullaby},{name:'Soft chords',make:chords},{name:'Rain',make:rain},{name:'Ocean waves',make:waves}];
 
 /* songs saved on this phone */
 let db=null;
@@ -192,7 +226,7 @@ const tx=(mode,fn)=>new Promise((ok,no)=>{
 });
 
 /* player: idle, playing, paused or asking */
-let songs=[], tab='en', cur=null, state='idle', deadline=0, remain=0, ticker=0, ctx=null, lock=null, locking=false, url=null;
+let songs=[], tab='sounds', cur=null, state='idle', deadline=0, remain=0, ticker=0, ctx=null, lock=null, locking=false, url=null;
 const every=()=>Number($('every').value)*1000;
 const queue=list=>list==='sounds'?sounds:songs.filter(s=>s.list===list);
 const say=m=>$('msg').textContent=m;
