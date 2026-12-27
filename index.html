@@ -1,0 +1,453 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon-192.png"><meta name="theme-color" content="#090c22"><style>body{margin:0}[hidden]{display:none!important}</style></head><body><title>Sleep song player</title>
+<meta name="claude:search" content="A night-sky bedtime music player with English and Hindi song lists you fill with up to 20 files each from your phone, plus built-in lullaby, chords, rain and ocean sounds. Every few minutes it asks if you are asleep; say No out loud or tap to keep playing, and it stops if nobody answers.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;700&family=Nunito:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+/* night sky: moon header, three playlist tabs, song cards, player docked at the bottom */
+:root{color-scheme:dark;--night:#090c22;--dusk:#241d55;--dock:#15123a;--card:rgba(255,255,255,.07);--line:rgba(255,255,255,.13);--fg:#f2f0ff;--mute:#aaa8d4;--moon:#ffd98a;--ink:#1b1640;--head:'Baloo 2',system-ui,sans-serif;--body:'Nunito',system-ui,sans-serif}
+body{background:var(--night);color:var(--fg);font:16px/1.45 var(--body)}
+.sky{position:fixed;inset:0;z-index:-1;background:radial-gradient(1px 1px at 22px 34px,#fff,transparent),radial-gradient(1.5px 1.5px at 128px 92px,#fffa,transparent),radial-gradient(1px 1px at 186px 18px,#fff8,transparent),radial-gradient(1px 1px at 64px 168px,#fff7,transparent),linear-gradient(var(--night),var(--dusk));background-size:210px 210px,210px 210px,210px 210px,210px 210px,100% 100%}
+main{max-width:460px;margin:auto;display:flex;flex-direction:column;gap:16px;padding-block:20px 130px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+button,select{font:inherit;color:inherit;cursor:pointer}
+button{background:none;border:0;padding:0}
+button:disabled{opacity:.4}
+button:focus-visible,select:focus-visible{outline:2px solid var(--fg);outline-offset:2px}
+h1,h2,p{margin:0}
+header{display:flex;align-items:center;gap:14px}
+.moon{flex:none;width:52px;height:52px;border-radius:50%;box-shadow:inset -15px 7px 0 var(--moon);filter:drop-shadow(0 0 12px rgba(255,217,138,.5))}
+h1{font:700 1.6rem/1.15 var(--head)}
+header p{color:var(--mute);font-family:var(--head)}
+.every{display:flex;align-items:center;justify-content:space-between;gap:12px;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:10px 10px 10px 16px;font-weight:600}
+select{background:var(--dock);border:1px solid var(--line);border-radius:12px;padding:8px 10px}
+#note{color:var(--moon);font-size:.9rem}
+#msg{color:var(--moon)}
+#note:empty,#msg:empty{display:none}
+.tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;padding:5px;background:var(--card);border-radius:999px}
+.tabs button{border-radius:999px;padding:8px 4px;color:var(--mute);font:700 1rem var(--head)}
+.tabs button[aria-selected=true]{background:var(--moon);color:var(--ink)}
+.tools{display:flex;align-items:center;justify-content:space-between;gap:12px;color:var(--mute)}
+.pill{background:var(--moon);color:var(--ink);font:700 1rem var(--head);border-radius:999px;padding:8px 18px}
+#empty{text-align:center;color:var(--mute);border:1px dashed var(--line);border-radius:18px;padding:28px 18px}
+#empty strong{display:block;color:var(--fg);font:700 1.15rem var(--head);margin-bottom:4px}
+ol{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+li{display:flex;background:var(--card);border:1px solid var(--line);border-radius:16px}
+li.on{border-color:var(--moon);background:rgba(255,217,138,.15)}
+.row{flex:1;min-width:0;display:flex;align-items:center;gap:12px;padding:13px 14px;text-align:left;font-weight:600}
+.n{flex:none;width:24px;height:16px;line-height:16px;color:var(--mute);font-variant-numeric:tabular-nums}
+.t{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.x{flex:none;width:48px;color:var(--mute)}
+.eq{display:flex;align-items:flex-end;gap:3px}
+.eq i{width:4px;height:7px;border-radius:2px;background:var(--moon)}
+.live .eq i{animation:eq .9s ease-in-out infinite alternate}
+.live .eq i:nth-child(2){animation-delay:-.6s}
+.live .eq i:nth-child(3){animation-delay:-.3s}
+@keyframes eq{to{height:16px}}
+@media (prefers-reduced-motion:reduce){.live .eq i{animation:none}}
+.dock{position:fixed;left:0;right:0;bottom:0;z-index:5;background:var(--dock);border-top:1px solid var(--line)}
+.bar{height:3px;background:var(--line)}
+.bar i{display:block;height:100%;width:0;background:var(--moon)}
+.inner{max-width:460px;margin:auto;display:flex;align-items:center;gap:12px;padding-block:12px calc(12px + env(safe-area-inset-bottom,0px));padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.now{flex:1;min-width:0;display:flex;flex-direction:column}
+.now span{color:var(--mute);font-size:.85rem;font-variant-numeric:tabular-nums}
+.ctrl{display:flex;align-items:center;gap:4px}
+.ctrl button{width:44px;height:44px;display:grid;place-items:center;border-radius:50%}
+.ctrl svg{width:24px;height:24px;fill:currentColor}
+.ctrl .play{width:60px;height:60px;background:var(--moon);color:var(--ink)}
+.full{position:fixed;inset:0;z-index:20;display:flex;flex-direction:column;justify-content:center;gap:14px;padding:24px;text-align:center;background:var(--night)}
+.full h2{font:700 2.2rem/1.15 var(--head)}
+.full p{color:var(--mute);font:500 1.15rem var(--head)}
+.big{font:700 1.3rem var(--head);padding:20px;border-radius:999px;border:2px solid var(--moon);background:var(--moon);color:var(--ink)}
+.big.ghost{background:transparent;color:var(--moon)}
+.ring{--p:1;width:132px;height:132px;margin:0 auto 10px;border-radius:50%;display:grid;place-items:center;background:conic-gradient(var(--moon) calc(var(--p)*1turn),var(--line) 0)}
+.ring span{width:112px;height:112px;border-radius:50%;background:var(--night);display:grid;place-items:center;font:700 2.6rem var(--head)}
+#off{background:#000;z-index:30}
+#off p{color:#555}
+.voice{display:flex;align-items:center;gap:8px;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:10px 10px 10px 16px}
+.voice div{flex:1;min-width:0;display:flex;flex-direction:column}
+.voice span{color:var(--mute);font-size:.85rem}
+.link{color:var(--mute);font-weight:600;padding:8px 4px}
+#hear{min-height:1.5em;color:var(--moon)}
+</style>
+
+<div class="sky" aria-hidden="true"></div>
+<main>
+  <header>
+    <div class="moon" aria-hidden="true"></div>
+    <div><h1>Sleep song player</h1><p lang="hi">नींद के गाने</p></div>
+  </header>
+  <label class="every">Ask if I'm asleep every
+    <select id="every">
+      <option value="120">2 min</option>
+      <option value="300">5 min</option>
+      <option value="10">10 sec (test)</option>
+    </select>
+  </label>
+  <section class="voice">
+    <div><strong>Answer by voice</strong><span id="vstate" role="status"></span></div>
+    <button class="link" id="voff" hidden>Off</button>
+    <button class="pill" id="vbtn">Turn on</button>
+  </section>
+  <p id="note" role="status"></p>
+  <div class="tabs" role="tablist">
+    <button role="tab" data-tab="en">English</button>
+    <button role="tab" data-tab="hi" lang="hi">हिन्दी</button>
+    <button role="tab" data-tab="sounds">Sounds</button>
+  </div>
+  <div class="tools" id="tools"><span id="tally"></span><button class="pill" id="add">+ Add songs</button></div>
+  <p id="msg" role="status"></p>
+  <div id="empty"></div>
+  <ol id="list"></ol>
+  <input type="file" id="file" accept="audio/*,.mp3,.m4a,.aac,.wav,.ogg,.flac" multiple hidden>
+</main>
+
+<div class="dock">
+  <div class="bar"><i id="fill"></i></div>
+  <div class="inner">
+    <div class="now"><strong class="t" id="title"></strong><span id="status"></span></div>
+    <div class="ctrl">
+      <button id="prev" aria-label="Previous"><svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg></button>
+      <button id="toggle" class="play" aria-label="Play"><svg viewBox="0 0 24 24"><path id="icon" d="M8 5v14l11-7z"/></svg></button>
+      <button id="skip" aria-label="Next"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l11-7z"/></svg></button>
+    </div>
+  </div>
+</div>
+
+<div class="full" id="ask" role="alertdialog" aria-labelledby="q" hidden>
+  <div class="ring" id="ring"><span id="left">30</span></div>
+  <h2 id="q">Are you asleep?</h2>
+  <p lang="hi">क्या आप सो गए?</p>
+  <p id="hear" role="status"></p>
+  <button class="big" id="no">No, keep playing</button>
+  <button class="big ghost" id="yes">Yes, stop</button>
+</div>
+<div class="full" id="off" hidden><p>Music stopped. Good night.<br>Tap to go back.</p></div>
+<audio id="audio" preload="auto"></audio>
+
+<script>
+const $=id=>document.getElementById(id), audio=$('audio'), WAIT=30, MAX=20, R=16000;
+const PLAY='M8 5v14l11-7z', PAUSE='M6 5h4v14H6zM14 5h4v14h-4z';
+
+/* built-in sounds, generated on the phone */
+function wav(a){
+  const n=a.length, b=new DataView(new ArrayBuffer(44+n*2));
+  const s=(o,t)=>{for(let i=0;i<t.length;i++)b.setUint8(o+i,t.charCodeAt(i));};
+  s(0,'RIFF');b.setUint32(4,36+n*2,true);s(8,'WAVEfmt ');b.setUint32(16,16,true);
+  b.setUint16(20,1,true);b.setUint16(22,1,true);b.setUint32(24,R,true);b.setUint32(28,R*2,true);
+  b.setUint16(32,2,true);b.setUint16(34,16,true);s(36,'data');b.setUint32(40,n*2,true);
+  for(let i=0;i<n;i++)b.setInt16(44+i*2,Math.max(-1,Math.min(1,a[i]))*32767,true);
+  return new Blob([b],{type:'audio/wav'});
+}
+function lullaby(){ // Brahms, 1868: [semitones above middle C, beats]
+  const m=[[4,.5],[4,.5],[7,1.5],[4,.5],[4,1],[7,2],[4,.5],[7,.5],[12,1],[11,1.5],[9,.5],[9,1],[7,1],[2,.5],[4,.5],[5,1],[2,1],[2,.5],[4,.5],[5,2],[2,.5],[5,.5],[11,.5],[9,.5],[7,1],[11,1],[12,2],[0,.5],[0,.5],[12,2],[9,.5],[5,.5],[7,2],[4,.5],[0,.5],[5,1],[7,1],[9,1],[7,2],[0,.5],[0,.5],[12,2],[9,.5],[5,.5],[7,2],[4,.5],[0,.5],[5,1],[4,1],[2,1],[0,3]];
+  const beat=.8, a=new Float32Array(Math.ceil((m.reduce((s,x)=>s+x[1],0)*beat+2)*R));
+  let at=0;
+  for(const [note,len] of m){
+    const f=261.63*2**(note/12), from=Math.round(at*R);
+    for(let i=0;i<2*R&&from+i<a.length;i++){
+      const t=i/R;
+      a[from+i]+=Math.min(1,t*200)*Math.exp(-2.2*t)*.2*(Math.sin(2*Math.PI*f*t)+.25*Math.sin(4*Math.PI*f*t));
+    }
+    at+=len*beat;
+  }
+  return wav(a);
+}
+function chords(){
+  const c=[[220,261.63,329.63],[174.61,220,261.63],[196,246.94,293.66],[164.81,196,246.94]], a=new Float32Array(R*16);
+  for(let i=0;i<a.length;i++){
+    const t=i/R, env=Math.sin(Math.PI*(t%4)/4);
+    a[i]=c[Math.floor(t/4)].reduce((s,f)=>s+Math.sin(2*Math.PI*f*t),0)*env*.12;
+  }
+  return wav(a);
+}
+function rain(){
+  const a=new Float32Array(R*12); let y=0, d=0;
+  for(let i=0;i<a.length;i++){
+    y+=.35*(Math.random()*2-1-y);
+    if(Math.random()<.002)d=Math.random()*.25;
+    d*=.97;
+    a[i]=y*.35+d*(Math.random()*2-1);
+  }
+  return wav(a);
+}
+function waves(){
+  const a=new Float32Array(R*16); let y=0;
+  for(let i=0;i<a.length;i++){
+    y+=.08*(Math.random()*2-1-y);
+    a[i]=y*2*(.12+.88*Math.sin(Math.PI*i/R/8)**2);
+  }
+  return wav(a);
+}
+const sounds=[{name:"Brahms' lullaby",make:lullaby},{name:'Soft chords',make:chords},{name:'Rain',make:rain},{name:'Ocean waves',make:waves}];
+
+/* songs saved on this phone */
+let db=null;
+const openDB=()=>new Promise((ok,no)=>{
+  const r=indexedDB.open('sleep-songs',1);
+  r.onupgradeneeded=()=>r.result.createObjectStore('songs',{keyPath:'id',autoIncrement:true});
+  r.onsuccess=()=>ok(r.result); r.onerror=()=>no(r.error);
+});
+const tx=(mode,fn)=>new Promise((ok,no)=>{
+  const t=db.transaction('songs',mode), r=fn(t.objectStore('songs'));
+  t.oncomplete=()=>ok(r.result); t.onabort=()=>no(t.error);
+});
+
+/* player: idle, playing, paused or asking */
+let songs=[], tab='en', cur=null, state='idle', deadline=0, remain=0, ticker=0, ctx=null, lock=null, locking=false, url=null;
+const every=()=>Number($('every').value)*1000;
+const queue=list=>list==='sounds'?sounds:songs.filter(s=>s.list===list);
+const say=m=>$('msg').textContent=m;
+const fmt=ms=>{const s=Math.max(0,Math.ceil(ms/1000));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0');};
+
+function load(list,i){
+  const q=queue(list), t=q[(i+q.length)%q.length], old=url;
+  cur={list,track:t};
+  t.blob=t.blob||t.make();
+  url=URL.createObjectURL(t.blob);
+  audio.src=url; audio.loop=list==='sounds';
+  if(old)URL.revokeObjectURL(old);
+}
+const step=d=>load(cur.list,queue(cur.list).indexOf(cur.track)+d);
+function fail(e){
+  if(e.name==='AbortError')return;
+  if(e.name==='NotAllowedError'){ pause(); say('Tap play to carry on.'); return; }
+  const name=cur?cur.track.name:'that file';
+  finish(false); say('Could not play '+name+'. Try an MP3 file.');
+}
+function run(ms){
+  disarm(); hush(); state='playing'; deadline=Date.now()+ms;
+  if(voiceOn&&!unlocked){ // phones only let the page speak later if it first speaks after a tap
+    unlocked=true; try{speechSynthesis.speak(new SpeechSynthesisUtterance(' '));}catch(e){}
+  }
+  $('ask').hidden=true; $('off').hidden=true;
+  ticker=ticker||setInterval(tick,500);
+  const AC=window.AudioContext||window.webkitAudioContext;
+  if(AC){ctx=ctx||new AC(); ctx.resume().catch(()=>{});}
+  audio.play().catch(fail);
+  say(''); keepAwake(); render();
+}
+function pause(){ hush(); remain=Math.max(1000,deadline-Date.now()); state='paused'; audio.pause(); release(); render(); }
+function chime(){
+  if(!ctx)return;
+  [660,880].forEach((f,i)=>{
+    const o=ctx.createOscillator(), g=ctx.createGain(), t=ctx.currentTime+i*.35;
+    o.frequency.value=f;
+    g.gain.setValueAtTime(.12,t); g.gain.exponentialRampToValueAtTime(.001,t+1);
+    o.connect(g).connect(ctx.destination); o.start(t); o.stop(t+1);
+  });
+}
+function ask(){
+  state='asking'; audio.pause(); deadline=Date.now()+WAIT*1000;
+  $('ask').hidden=false; tick(); chime(); render();
+  if(navigator.vibrate)navigator.vibrate([200,100,200]);
+  voiceAsk();
+}
+/* rings if the screen is still on a minute after an unanswered or "yes" stop */
+let alarm=0, beeper=0;
+function disarm(){ clearTimeout(alarm); clearInterval(beeper); }
+function ring(){
+  if(document.hidden)return;
+  $('off').querySelector('p').textContent='Your screen is still on. Tap to stop the alarm.';
+  let n=0; chime(); beeper=setInterval(()=>{ chime(); if(++n>=40)clearInterval(beeper); },1500);
+}
+function finish(asleep){
+  disarm(); if(asleep){ $('off').querySelector('p').textContent='Music stopped. Good night. Tap to go back.'; alarm=setTimeout(ring,60000); }
+  hush(); state='idle'; audio.pause(); clearInterval(ticker); ticker=0; release();
+  $('ask').hidden=true; $('off').hidden=!asleep; render();
+}
+function tick(){
+  if(state==='playing'){ if(Date.now()>=deadline)ask(); else clock(); }
+  else if(state==='asking'){
+    const s=Math.max(0,Math.ceil((deadline-Date.now())/1000));
+    $('left').textContent=s; $('ring').style.setProperty('--p',s/WAIT);
+    if(!s)finish(true);
+  }
+}
+async function keepAwake(){
+  if(document.hidden||locking||(lock&&!lock.released))return;
+  locking=true;
+  try{
+    lock=await navigator.wakeLock.request('screen');
+    if(state!=='playing'&&state!=='asking')release();
+    $('note').textContent='';
+  }catch(e){
+    $('note').textContent='Your screen may lock by itself here. Set Auto-Lock to Never for tonight, or open this page in Chrome or Safari.';
+  }
+  locking=false;
+}
+function release(){ if(lock){lock.release().catch(()=>{}); lock=null;} }
+
+/* voice answers: the microphone is on only while a question or a test is showing */
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+const NO=['no','nope','nah','know','not','awake','nahi','nahin','nai','na','नहीं','नही','नो','ना'];
+const YES=['yes','yeah','yep','stop','haan','हाँ','हां'];
+let voiceOn=false, unlocked=false, perms=null, perm=null, rec=null, round=0, testing=false, voiceNote='';
+try{voiceOn=localStorage.getItem('voice')==='on';}catch(e){}
+const saveVoice=()=>{try{localStorage.setItem('voice',voiceOn?'on':'off');}catch(e){}};
+const voiceUsable=()=>!!SR&&perm!=='unavailable';
+const why=e=>e==='not-allowed'||e==='service-not-allowed'?'The microphone is blocked. Allow it and try again.':e==='network'?'Voice needs an internet connection.':e==='audio-capture'?'No microphone was found.':'Voice did not work in this browser. Use the buttons.';
+function meaning(text){
+  const w=text.toLowerCase().split(/[^\p{L}\p{M}]+/u);
+  return w.some(x=>NO.includes(x))?'no':w.some(x=>YES.includes(x))?'yes':'';
+}
+function listen(answer,problem){
+  let restarts=0, trouble='';
+  const start=()=>{
+    const r=new SR(); rec=r;
+    r.lang='en-IN'; r.interimResults=true; r.continuous=true; r.maxAlternatives=5;
+    r.onresult=e=>{
+      if(rec!==r)return;
+      for(let i=e.resultIndex;i<e.results.length;i++){
+        const a=Array.from(e.results[i]).map(x=>meaning(x.transcript)).find(Boolean);
+        if(!a)continue;
+        // let go of the microphone before the music comes back
+        rec=null; const id=round; let done=false;
+        const next=()=>{ if(!done&&id===round){done=true; answer(a);} };
+        r.onend=next; setTimeout(next,700); r.abort();
+        return;
+      }
+    };
+    r.onerror=e=>{ if(e.error!=='no-speech'&&e.error!=='aborted')trouble=e.error; };
+    r.onend=()=>{ // browsers stop after a short silence, so start again
+      if(rec!==r)return;
+      if(trouble||++restarts>20){ rec=null; problem(trouble); }
+      else setTimeout(()=>{ if(rec===r)start(); },300);
+    };
+    try{ r.start(); }catch(e){ rec=null; problem('failed'); }
+  };
+  start();
+}
+function hush(){
+  round++;
+  const r=rec; rec=null;
+  if(r){try{r.abort();}catch(e){}}
+  try{speechSynthesis.cancel();}catch(e){}
+  if(testing){testing=false; vshow('');}
+}
+function askAloud(then){
+  const id=round; let done=false;
+  const go=()=>{ if(!done&&id===round){done=true; then();} };
+  try{
+    const u=new SpeechSynthesisUtterance('Are you asleep?');
+    u.lang='en-IN'; u.rate=.9; u.volume=.7; u.onend=go; u.onerror=go;
+    setTimeout(()=>{ if(id===round)speechSynthesis.speak(u); },900);
+    setTimeout(go,4000);
+  }catch(e){ setTimeout(go,900); }
+}
+function voiceAsk(){
+  hush(); $('hear').textContent='';
+  if(!voiceOn||!voiceUsable())return;
+  // never raise a permission box mid-sleep: allowing it reloads the page
+  if(perm==='prompt'||perm==='denied'){ $('hear').textContent='Voice is not set up. Tap a button.'; return; }
+  askAloud(()=>{
+    $('hear').textContent='Listening. Say “No” to keep playing.';
+    listen(a=>a==='no'?run(every()):finish(true), ()=>{$('hear').textContent='Voice stopped working. Tap a button.';});
+  });
+}
+function vshow(text){
+  voiceNote=text;
+  const ok=voiceUsable();
+  $('vstate').textContent=!ok?'Not available in this view. Open this page in Chrome or Safari.':text||(voiceOn?'On. Tap Test and say “No” before you sleep.':'Say “No” instead of tapping.');
+  $('vbtn').hidden=!ok; $('voff').hidden=!ok||!voiceOn;
+  $('vbtn').textContent=testing?'Listening…':voiceOn?'Test':'Turn on';
+  $('vbtn').disabled=testing;
+}
+function test(){
+  if(state==='playing')pause(); // lyrics must not answer the test
+  hush(); testing=true; vshow('Say “No” now…');
+  const id=round, end=text=>{testing=false; vshow(text);};
+  listen(a=>end('Heard “'+(a==='no'?'No':'Yes')+'”. Voice is ready.'), e=>end(why(e)));
+  setTimeout(()=>{ if(testing&&id===round){ hush(); vshow('Didn’t catch “No”. Tap Test to try again.'); } },10000);
+}
+$('vbtn').onclick=()=>{
+  if(!voiceOn){voiceOn=true; saveVoice();}
+  if(perms&&perm==='prompt'){ // claude.ai asks first, and allowing reloads the page
+    vshow('Allow the microphone, then tap Test.');
+    perms.request(['speech']).then(s=>{ perm=s.speech; vshow(perm==='granted'?'Allowed. Tap Test and say “No”.':why('not-allowed')); });
+    return;
+  }
+  test();
+};
+$('voff').onclick=()=>{ voiceOn=false; saveVoice(); hush(); vshow(''); };
+
+/* screen */
+function clock(){
+  const left=state==='playing'?deadline-Date.now():remain;
+  $('status').textContent=state==='playing'?'Sleep check in '+fmt(left):state==='paused'?'Paused':state==='asking'?'Waiting for your answer':cur?'Stopped':'Tap a song or press play';
+  $('fill').style.width=(state==='playing'||state==='paused')?Math.min(100,Math.max(0,100-left/every()*100))+'%':'0';
+}
+function drop(t){
+  if(cur&&cur.track===t){finish(false); audio.removeAttribute('src'); cur=null;}
+  songs=songs.filter(s=>s!==t);
+  if(t.id)tx('readwrite',o=>o.delete(t.id)).catch(()=>{});
+  render();
+}
+function render(){
+  document.querySelectorAll('[role=tab]').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===tab));
+  const q=queue(tab), mine=tab!=='sounds';
+  $('tools').hidden=!mine;
+  $('tally').textContent=q.length+' of '+MAX+' songs';
+  $('add').disabled=q.length>=MAX;
+  $('empty').hidden=q.length>0;
+  if(mine)$('empty').innerHTML='<strong>No '+(tab==='en'?'English':'Hindi')+' songs yet</strong>Tap Add songs and choose up to 20 audio files from your phone. They are saved here for next time.';
+  $('list').replaceChildren(...q.map((t,i)=>{
+    const li=document.createElement('li'), row=document.createElement('button'), on=cur&&cur.track===t;
+    if(on)li.className=state==='playing'?'on live':'on';
+    row.className='row';
+    row.innerHTML=(on?'<span class="n eq"><i></i><i></i><i></i></span>':'<span class="n">'+(i+1)+'</span>')+'<span class="t"></span>';
+    row.lastChild.textContent=t.name;
+    row.onclick=()=>{load(tab,i); run(every());};
+    li.append(row);
+    if(mine){
+      const x=document.createElement('button');
+      x.className='x'; x.textContent='✕'; x.setAttribute('aria-label','Remove '+t.name);
+      x.onclick=()=>drop(t); li.append(x);
+    }
+    return li;
+  }));
+  $('title').textContent=cur?cur.track.name:'Ready for bed';
+  $('icon').setAttribute('d',state==='playing'?PAUSE:PLAY);
+  $('toggle').setAttribute('aria-label',state==='playing'?'Pause':'Play');
+  clock();
+}
+
+$('toggle').onclick=()=>{
+  if(state==='playing')return pause();
+  if(state==='paused')return run(remain);
+  if(!cur){ if(!queue(tab).length)tab='sounds'; load(tab,0); }
+  run(every());
+};
+const jump=d=>{ if(!cur)return $('toggle').onclick(); step(d); run(every()); };
+$('prev').onclick=()=>jump(-1);
+$('skip').onclick=()=>jump(1);
+$('no').onclick=()=>run(every());
+$('yes').onclick=()=>finish(true);
+$('off').onclick=()=>{ disarm(); $('off').hidden=true; };
+document.addEventListener('visibilitychange',()=>{ if(document.hidden)disarm(); });
+$('every').onchange=()=>{ if(state==='playing')deadline=Date.now()+every(); if(state==='paused')remain=every(); clock(); };
+$('add').onclick=()=>$('file').click();
+$('file').onchange=async()=>{
+  const list=tab, files=[...$('file').files], room=MAX-queue(list).length;
+  $('file').value='';
+  let unsaved=false;
+  for(const f of files.slice(0,room)){
+    const s={list,name:f.name.replace(/\.[^.]+$/,''),blob:f};
+    try{ s.id=await tx('readwrite',o=>o.add({list,name:s.name,blob:f})); }catch(e){ unsaved=true; }
+    songs.push(s); render();
+  }
+  say(unsaved?'Some songs could not be saved. They will be gone when you close the page.':files.length>room?'Each list holds 20 songs, so only the first '+room+' were added.':'');
+  try{ navigator.storage.persist().catch(()=>{}); }catch(e){}
+};
+document.querySelectorAll('[role=tab]').forEach(b=>b.onclick=()=>{tab=b.dataset.tab; say(''); render();});
+audio.addEventListener('timeupdate',tick);
+audio.addEventListener('ended',()=>{ if(state!=='playing')return; step(1); audio.play().catch(fail); render(); });
+audio.addEventListener('pause',()=>{ if(state==='playing'&&audio.paused&&!audio.ended)pause(); });
+audio.addEventListener('play',()=>{ if(state!=='playing'&&!audio.paused)run(state==='paused'?remain:every()); });
+document.addEventListener('visibilitychange',()=>{ if(!document.hidden){ tick(); if(state==='playing'||state==='asking')keepAwake(); } });
+
+render();
+vshow('');
+window.claude?.use?.('permissions').then(async p=>{ if(!p)return; perms=p; perm=await p.state('speech'); vshow(voiceNote); }).catch(()=>{});
+openDB().then(d=>{db=d; return tx('readonly',o=>o.getAll());}).then(rows=>{songs=rows; render();})
+  .catch(()=>say('Songs can’t be saved in this view, so they will be gone when you close the page.'));
+</script>
+<script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');</script></body></html>
