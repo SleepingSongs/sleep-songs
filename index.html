@@ -256,8 +256,13 @@ function run(ms){
   ticker=ticker||setInterval(tick,500);
   const AC=window.AudioContext||window.webkitAudioContext;
   if(AC){ctx=ctx||new AC(); ctx.resume().catch(()=>{});}
-  audio.play().catch(fail);
+  fadeIn(); audio.play().catch(fail);
   say(''); keepAwake(); render();
+}
+let fade=0;
+function fadeIn(){
+  clearInterval(fade); audio.volume=.15;
+  fade=setInterval(()=>{ audio.volume=Math.min(1,audio.volume+.05); if(audio.volume>=1)clearInterval(fade); },200);
 }
 function pause(){ hush(); remain=Math.max(1000,deadline-Date.now()); state='paused'; audio.pause(); release(); render(); }
 function chime(){
@@ -478,10 +483,26 @@ audio.addEventListener('pause',()=>{ if(state==='playing'&&audio.paused&&!audio.
 audio.addEventListener('play',()=>{ if(state!=='playing'&&!audio.paused)run(state==='paused'?remain:every()); });
 document.addEventListener('visibilitychange',()=>{ if(!document.hidden){ tick(); if(state==='playing'||state==='asking')keepAwake(); } });
 
+try{ const e=localStorage.getItem('every'), t=localStorage.getItem('tab');
+  if([...$('every').options].some(o=>o.value===e&&e!=='10'))$('every').value=e;
+  if(['sounds','en','hi'].includes(t))tab=t; }catch(e){}
+$('every').addEventListener('change',()=>{try{localStorage.setItem('every',$('every').value);}catch(e){}});
+document.querySelectorAll('[role=tab]').forEach(b=>b.addEventListener('click',()=>{try{localStorage.setItem('tab',b.dataset.tab);}catch(e){}}));
 render();
 vshow('');
 window.claude?.use?.('permissions').then(async p=>{ if(!p)return; perms=p; perm=await p.state('speech'); vshow(voiceNote); }).catch(()=>{});
 openDB().then(d=>{db=d; return tx('readonly',o=>o.getAll());}).then(rows=>{songs=rows; render();})
   .catch(()=>say('Songs can’t be saved in this view, so they will be gone when you close the page.'));
 </script>
-<script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');</script></body></html>
+<script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+// updates itself: looks for a newer page, and reloads only while nothing is playing
+const latest=()=>fetch('index.html',{cache:'no-store'}).then(r=>r.ok?r.text():null).catch(()=>null);
+let have=null, waiting=false;
+async function checkUpdate(){
+  const now=await latest(); if(!now)return;
+  if(have===null)have=now; else if(now!==have)waiting=true;
+  if(waiting&&state==='idle'&&$('off').hidden&&!testing)location.reload();
+}
+checkUpdate(); setInterval(checkUpdate,10*60*1000);
+document.addEventListener('visibilitychange',()=>{ if(!document.hidden)checkUpdate(); });
+</script></body></html>
